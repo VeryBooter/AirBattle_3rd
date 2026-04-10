@@ -1,0 +1,174 @@
+plugins {
+    id 'java'
+    id 'application'
+}
+
+group = 'airbattle'
+version = '0.1.0'
+
+java {
+    toolchain {
+        languageVersion = JavaLanguageVersion.of(21)
+    }
+}
+
+repositories {
+    mavenCentral()
+}
+
+dependencies {
+    testImplementation 'org.junit.jupiter:junit-jupiter:5.10.2'
+}
+
+application {
+    mainClass = 'airbattle.Main'
+}
+
+distributions {
+    main {
+        contents {
+            from('configs') {
+                into 'configs'
+            }
+            from('assets') {
+                into 'assets'
+            }
+            from('docs') {
+                into 'docs'
+            }
+            from('scripts') {
+                into 'scripts'
+            }
+            from('README.md')
+            from('LICENSE')
+        }
+    }
+}
+
+tasks.withType(JavaCompile).configureEach {
+    options.encoding = 'UTF-8'
+    options.compilerArgs += ['-Xlint:deprecation', '-Xlint:unchecked']
+}
+
+tasks.named('test', Test) {
+    useJUnitPlatform()
+}
+
+tasks.register('regressionTest') {
+    group = 'verification'
+    description = 'Runs scenario regression tests through the standard test task.'
+    dependsOn tasks.named('test')
+}
+
+tasks.register('javaAnnotationCheck') {
+    group = 'verification'
+    description = 'Verifies docs/FOCUS_TREE_STATUS.md covers every Java file exactly once (no stale paths).'
+    doLast {
+        File doc = file('docs/FOCUS_TREE_STATUS.md')
+        if (!doc.exists()) {
+            throw new GradleException("Missing docs/FOCUS_TREE_STATUS.md")
+        }
+
+        Set<String> allJava = fileTree(projectDir) {
+            include 'src/main/java/**/*.java'
+            include 'src/test/java/**/*.java'
+        }.files.collect { it.toPath().toString().replace('\\', '/') }.toSet()
+
+        def pattern = ~/src\/(main|test)\/java\/airbattle(?:\/[A-Za-z0-9_]+)+\.java/
+        Set<String> documented = new LinkedHashSet<>()
+        doc.eachLine { line ->
+            def matcher = (line =~ pattern)
+            while (matcher.find()) {
+                documented.add(matcher.group())
+            }
+        }
+
+        Set<String> missing = new TreeSet<>(allJava)
+        missing.removeAll(documented)
+        Set<String> stale = new TreeSet<>(documented)
+        stale.removeAll(allJava)
+
+        if (!missing.isEmpty() || !stale.isEmpty()) {
+            StringBuilder sb = new StringBuilder('Java annotation mismatch in docs/FOCUS_TREE_STATUS.md')
+            if (!missing.isEmpty()) {
+                sb.append('\nMissing entries:\n')
+                missing.each { sb.append(it).append('\n') }
+            }
+            if (!stale.isEmpty()) {
+                sb.append('Stale entries:\n')
+                stale.each { sb.append(it).append('\n') }
+            }
+            throw new GradleException(sb.toString().trim())
+        }
+        println('[ok] Java annotation coverage is complete.')
+    }
+}
+
+tasks.register('architectureBoundaryCheck', Exec) {
+    group = 'verification'
+    description = 'Ensures package boundaries and visibility constraints stay intact.'
+    commandLine 'bash', 'scripts/check_architecture_boundaries.sh'
+}
+
+tasks.register('assetManifestCheck', Exec) {
+    group = 'verification'
+    description = 'Validates data-driven asset manifest + LOD + mesh/polygon renderability.'
+    commandLine 'bash', 'scripts/check_assets.sh'
+    environment 'AIRBATTLE_FORCE_LOCAL_JAVA', '1'
+}
+
+tasks.register('productSmoke', Exec) {
+    group = 'verification'
+    description = 'Runs smoke scenarios and exports JSON/Markdown run reports + scenario catalog.'
+    commandLine 'bash', 'scripts/product_smoke.sh', "${buildDir}/reports/product"
+    environment 'AIRBATTLE_FORCE_LOCAL_JAVA', '1'
+}
+
+tasks.register('productCheck') {
+    group = 'verification'
+    description = 'Runs check + asset validation + smoke report export.'
+    dependsOn tasks.named('check')
+    dependsOn tasks.named('assetManifestCheck')
+    dependsOn tasks.named('productSmoke')
+}
+
+tasks.register('releaseBundle') {
+    group = 'distribution'
+    description = 'Builds distribution zip and stages release artifacts under build/release.'
+    dependsOn tasks.named('productCheck')
+    dependsOn tasks.named('distZip')
+    doLast {
+        File releaseDir = file("${buildDir}/release")
+        releaseDir.mkdirs()
+        copy {
+            from("${buildDir}/distributions")
+            include('*.zip')
+            into(releaseDir)
+        }
+        copy {
+            from("${buildDir}/reports/product")
+            into(new File(releaseDir, 'reports'))
+        }
+        println("[ok] Release bundle staged at ${releaseDir}")
+    }
+}
+
+tasks.register('installLocal', Exec) {
+    group = 'distribution'
+    description = 'Installs the offline local bundle into ./local_install.'
+    dependsOn tasks.named('releaseBundle')
+    commandLine 'bash', 'scripts/install_local.sh', 'local_install', "${buildDir}/release/airbattle-offline-bundle.zip"
+}
+
+tasks.register('updateLocal', Exec) {
+    group = 'distribution'
+    description = 'Updates ./local_install while preserving user-data and rolling backups.'
+    dependsOn tasks.named('releaseBundle')
+    commandLine 'bash', 'scripts/update_local.sh', 'local_install', "${buildDir}/release/airbattle-offline-bundle.zip"
+}
+
+tasks.named('check') {
+    dependsOn tasks.named('regressionTest')
+    dependsOn tasks.named('javaAnnotationCheck')
+    dependsOn tasks.named('architectureBoundaryCheck')
+}

@@ -69,10 +69,11 @@ tasks.register('javaAnnotationCheck') {
             throw new GradleException("Missing docs/FOCUS_TREE_STATUS.md")
         }
 
+        def rootPath = projectDir.toPath()
         Set<String> allJava = fileTree(projectDir) {
             include 'src/main/java/**/*.java'
             include 'src/test/java/**/*.java'
-        }.files.collect { it.toPath().toString().replace('\\', '/') }.toSet()
+        }.files.collect { rootPath.relativize(it.toPath()).toString().replace('\\', '/') }.toSet()
 
         def pattern = ~/src\/(main|test)\/java\/airbattle(?:\/[A-Za-z0-9_]+)+\.java/
         Set<String> documented = new LinkedHashSet<>()

@@ -12,7 +12,9 @@ import airbattle.campaign.CampaignStateStore;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 final class RegressionScenarioChecks {
     private final Config config;
@@ -35,6 +37,7 @@ final class RegressionScenarioChecks {
         checks.testEventTimelineViewRendersFilteredTimeline();
         checks.testEwDoctrineProfilesAutoSwitchUnderPressure();
         checks.testEwDoctrineManualProfileOverrideApplies();
+        checks.testEwRoeDefensivePolicyGatesAggressiveProfiles();
         checks.testEccmNetworkHardenImprovesTrustUnderIntrusion();
         checks.testEccmBurnThroughImprovesTrackQualityUnderJamming();
         checks.testEwCoopRoleAssignmentAndSyncSignals();
@@ -56,6 +59,7 @@ final class RegressionScenarioChecks {
         checks.testCampaignRoadmapAndPathReplayViews();
         checks.testMissionScoringProvidesObjectiveDepth();
         checks.testFlightPresetApiAppliesExpectedCommands();
+        checks.testLiveControlApiClampsAndToggles();
         checks.testFlightPresetEnergyOutclimbsCruise();
         checks.testSimpleFlightModelChangesHeadingAndSpeed();
         checks.testSimpleFlightModelRespondsToClimbCommand();
@@ -372,6 +376,30 @@ final class RegressionScenarioChecks {
         assertTrue(
                 blueLead.ew.emconState == EmconState.EMCON_REDUCED || blueLead.ew.emconState == EmconState.EMCON_SILENT,
                 "expected stealth profile to force reduced/silent EMCON");
+    }
+
+    private void testEwRoeDefensivePolicyGatesAggressiveProfiles() {
+        EwDoctrineProfile gatedAggressive =
+                SimulationEngine.applyEwRoeGate(EwDoctrineProfile.AGGRESSIVE_SPECTRUM, EwRoePolicy.DEFENSIVE);
+        EwDoctrineProfile gatedDeceptive =
+                SimulationEngine.applyEwRoeGate(EwDoctrineProfile.DECEPTIVE_NET_ATTACK, EwRoePolicy.DEFENSIVE);
+        EwDoctrineProfile balancedPass =
+                SimulationEngine.applyEwRoeGate(EwDoctrineProfile.BALANCED, EwRoePolicy.DEFENSIVE);
+        EwDoctrineProfile offensivePass =
+                SimulationEngine.applyEwRoeGate(EwDoctrineProfile.DECEPTIVE_NET_ATTACK, EwRoePolicy.OFFENSIVE);
+
+        assertTrue(
+                gatedAggressive == EwDoctrineProfile.STEALTH_EMCON,
+                "defensive ROE should gate AGGRESSIVE_SPECTRUM into STEALTH_EMCON");
+        assertTrue(
+                gatedDeceptive == EwDoctrineProfile.STEALTH_EMCON,
+                "defensive ROE should gate DECEPTIVE_NET_ATTACK into STEALTH_EMCON");
+        assertTrue(
+                balancedPass == EwDoctrineProfile.BALANCED,
+                "defensive ROE should preserve non-aggressive baseline profile");
+        assertTrue(
+                offensivePass == EwDoctrineProfile.DECEPTIVE_NET_ATTACK,
+                "offensive ROE should keep desired offensive profile");
     }
 
     private void testEccmNetworkHardenImprovesTrustUnderIntrusion() {
@@ -942,6 +970,39 @@ final class RegressionScenarioChecks {
         assertTrue(Math.abs(blueDef.climbRateMps() - 6.0) < 1e-6, "expected defensive preset climb cmd=6");
     }
 
+    private void testLiveControlApiClampsAndToggles() {
+        SimulationRunner.LiveSession session = SimulationRunner.createLiveSession(config, "clean_intercept", 247L);
+        List<String> blueEntities = session.listEntitiesForSide("BLUE");
+        assertTrue(!blueEntities.isEmpty(), "expected BLUE entity list");
+        assertTrue("BLUE-1".equals(blueEntities.get(0)), "expected sorted BLUE entity ids");
+        assertTrue(session.isAlive("BLUE-1"), "expected BLUE-1 alive at live session start");
+
+        session.setThrottle("BLUE-1", 1.7);
+        session.setTurnRate("BLUE-1", 95.0);
+        session.setClimbRate("BLUE-1", -240.0);
+        session.setRadar("BLUE-1", false);
+        session.setJammer("BLUE-1", true);
+        SimulationRunner.FrameSnapshot snapshotOn = session.snapshot("BLUE", 40.0, 0);
+        SimulationRunner.EntitySnapshot blueOn = findEntitySnapshot(snapshotOn.entities(), "BLUE-1");
+        assertTrue(blueOn != null, "expected BLUE-1 snapshot for live controls");
+        assertTrue(Math.abs(blueOn.throttle() - 1.0) < 1e-6, "expected throttle clamp upper bound");
+        assertTrue(Math.abs(blueOn.turnRateDegPerS() - 60.0) < 1e-6, "expected turn-rate clamp upper bound");
+        assertTrue(Math.abs(blueOn.climbRateMps() + 100.0) < 1e-6, "expected climb-rate clamp lower bound");
+        assertTrue(!blueOn.radarOn(), "expected radar toggle off");
+        assertTrue(blueOn.jammerOn(), "expected jammer toggle on");
+
+        session.setJammer("BLUE-1", false);
+        session.setFlightModel("BLUE-1", false);
+        SimulationRunner.FrameSnapshot snapshotOff = session.snapshot("BLUE", 40.0, 0);
+        SimulationRunner.EntitySnapshot blueOff = findEntitySnapshot(snapshotOff.entities(), "BLUE-1");
+        assertTrue(blueOff != null, "expected BLUE-1 snapshot after disabling flight model");
+        assertTrue(!blueOff.flightModelEnabled(), "expected flight model disabled state");
+        assertTrue(Math.abs(blueOff.throttle() - 0.5) < 1e-6, "expected flight-model-off throttle reset");
+        assertTrue(Math.abs(blueOff.turnRateDegPerS()) < 1e-6, "expected flight-model-off turn reset");
+        assertTrue(Math.abs(blueOff.climbRateMps()) < 1e-6, "expected flight-model-off climb reset");
+        assertTrue(!blueOff.jammerOn(), "expected jammer toggle off");
+    }
+
     private void testFlightPresetEnergyOutclimbsCruise() {
         List<Entity> energyEntities = Scenarios.cleanIntercept();
         List<Entity> cruiseEntities = Scenarios.cleanIntercept();
@@ -1495,6 +1556,9 @@ final class RegressionScenarioChecks {
         SimulationRunner.LiveSession session = SimulationRunner.createLiveSession(config, "clean_intercept", 11L);
         session.stepTicks(220);
         SimulationRunner.FrameSnapshot snapshot = session.snapshot("BLUE", 40.0, 12);
+        assertTrue(snapshot.core() != null, "expected core snapshot payload");
+        assertTrue(snapshot.derived() != null, "expected derived snapshot payload");
+        assertTrue(snapshot.debug() != null, "expected debug snapshot payload");
 
         assertTrue(!snapshot.tracks().isEmpty(), "expected track snapshots");
         assertTrue(
@@ -1517,6 +1581,35 @@ final class RegressionScenarioChecks {
                                 && m.supportQuality() >= 0.0
                                 && m.supportQuality() <= 1.0),
                 "expected normalized missile progress/support values");
+
+        Map<String, SimulationRunner.EntitySnapshot> entityById = new HashMap<>();
+        for (SimulationRunner.EntitySnapshot entity : snapshot.entities()) {
+            entityById.put(entity.entityId(), entity);
+        }
+        boolean hasTruthDrivenMissilePosition = false;
+        for (SimulationRunner.MissileSnapshot missile : snapshot.missiles()) {
+            SimulationRunner.EntitySnapshot shooter = entityById.get(missile.shooterEntityId());
+            SimulationRunner.EntitySnapshot target = entityById.get(missile.targetEntityId());
+            if (shooter == null || target == null) {
+                continue;
+            }
+            double legacyX = shooter.x() + (target.x() - shooter.x()) * missile.progress();
+            double legacyY = shooter.y() + (target.y() - shooter.y()) * missile.progress();
+            double zLinear = shooter.z() + (target.z() - shooter.z()) * missile.progress();
+            double legacyArc = 2000.0 * 4.0 * missile.progress() * (1.0 - missile.progress());
+            double legacyZ = Math.max(0.0, zLinear + legacyArc);
+            double dx = missile.x() - legacyX;
+            double dy = missile.y() - legacyY;
+            double dz = missile.z() - legacyZ;
+            double deltaM = Math.sqrt(dx * dx + dy * dy + dz * dz);
+            if (deltaM > 25.0) {
+                hasTruthDrivenMissilePosition = true;
+                break;
+            }
+        }
+        assertTrue(
+                hasTruthDrivenMissilePosition,
+                "expected missile snapshot positions to diverge from legacy UI interpolation path");
     }
 
     private static void setEccmManualForSide(List<Entity> entities, String sideId, String manualMode) {

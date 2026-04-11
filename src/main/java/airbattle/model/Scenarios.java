@@ -5,15 +5,21 @@
 package airbattle.model;
 
 import airbattle.Math3D.Vec3;
+import java.io.IOException;
+import java.io.InputStream;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Properties;
 import java.util.TreeMap;
 
 final class Scenarios {
     private Scenarios() {}
+    private static final Path CLEAN_INTERCEPT_EXTERNAL_PATH = Path.of("configs/scenarios/clean_intercept.properties");
 
     static final class ScenarioMeta {
         final String key;
@@ -98,6 +104,10 @@ final class Scenarios {
     }
 
     static List<Entity> cleanIntercept() {
+        List<Entity> external = loadCleanInterceptExternal();
+        if (external != null) {
+            return external;
+        }
         Entity blue = fighter("BLUE-1", "BLUE", -90000.0, 0.0, 300.0, 0.0);
         Entity red = fighter("RED-1", "RED", 90000.0, 0.0, -295.0, 0.0);
         red.network.networkMembership = "net-RED";
@@ -105,6 +115,57 @@ final class Scenarios {
         out.add(blue);
         out.add(red);
         return out;
+    }
+
+    private static List<Entity> loadCleanInterceptExternal() {
+        if (!Files.isRegularFile(CLEAN_INTERCEPT_EXTERNAL_PATH)) {
+            return null;
+        }
+        Properties p = new Properties();
+        try (InputStream in = Files.newInputStream(CLEAN_INTERCEPT_EXTERNAL_PATH)) {
+            p.load(in);
+        } catch (IOException ex) {
+            return null;
+        }
+        String version = p.getProperty("schema.version", "").trim();
+        if (!"1".equals(version)) {
+            return null;
+        }
+        try {
+            Entity blue = fighter(
+                    "BLUE-1",
+                    "BLUE",
+                    requiredDouble(p, "blue.x"),
+                    requiredDouble(p, "blue.y"),
+                    requiredDouble(p, "blue.vx"),
+                    requiredDouble(p, "blue.vy"));
+            setAltitude(blue, requiredDouble(p, "blue.z"));
+
+            Entity red = fighter(
+                    "RED-1",
+                    "RED",
+                    requiredDouble(p, "red.x"),
+                    requiredDouble(p, "red.y"),
+                    requiredDouble(p, "red.vx"),
+                    requiredDouble(p, "red.vy"));
+            setAltitude(red, requiredDouble(p, "red.z"));
+            red.network.networkMembership = "net-RED";
+
+            List<Entity> out = new ArrayList<>();
+            out.add(blue);
+            out.add(red);
+            return out;
+        } catch (IllegalArgumentException ex) {
+            return null;
+        }
+    }
+
+    private static double requiredDouble(Properties p, String key) {
+        String raw = p.getProperty(key);
+        if (raw == null || raw.isBlank()) {
+            throw new IllegalArgumentException("missing key: " + key);
+        }
+        return Double.parseDouble(raw.trim());
     }
 
     static List<Entity> jammerEscort() {

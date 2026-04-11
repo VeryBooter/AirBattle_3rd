@@ -861,7 +861,10 @@ final class SimulationEngine {
     }
 
     private void applyEwDoctrineProfile(Entity entity, LocalSuperioritySnapshot snap) {
-        EwDoctrineProfile profile = resolveEwProfile(entity, snap);
+        EwDoctrineProfile desiredProfile = resolveEwProfile(entity, snap);
+        EwRoePolicy roe = resolveEwRoePolicy(entity, snap);
+        EwDoctrineProfile profile = applyEwRoeGate(desiredProfile, roe);
+        entity.doctrine.ewRoeCurrent = roe.name();
         if (!profile.name().equals(entity.doctrine.ewProfileCurrent)) {
             EventLogs.add(
                     state,
@@ -872,6 +875,10 @@ final class SimulationEngine {
                     entity.doctrine.ewProfileCurrent,
                     "profile_new",
                     profile.name(),
+                    "profile_desired",
+                    desiredProfile.name(),
+                    "roe",
+                    roe.name(),
                     "manual",
                     entity.doctrine.ewProfileManual,
                     "trust",
@@ -985,6 +992,52 @@ final class SimulationEngine {
             return EwDoctrineProfile.AGGRESSIVE_SPECTRUM;
         }
         return EwDoctrineProfile.BALANCED;
+    }
+
+    private EwRoePolicy resolveEwRoePolicy(Entity entity, LocalSuperioritySnapshot snap) {
+        String manual = entity.doctrine.ewRoeManual == null ? "auto" : entity.doctrine.ewRoeManual.trim();
+        if (!manual.isEmpty() && !"auto".equalsIgnoreCase(manual)) {
+            return parseEwRoePolicy(manual, EwRoePolicy.BALANCED);
+        }
+        if (entity.network != null) {
+            if ("COMPROMISED".equals(entity.network.intrusionStage)
+                    || entity.network.trustIntegrity < 0.58
+                    || entity.network.probeSuspicion > 0.48) {
+                return EwRoePolicy.DEFENSIVE;
+            }
+        }
+        if (entity.emission.exposureScore > 0.82) {
+            return EwRoePolicy.DEFENSIVE;
+        }
+        if (entity.ew.intrusionCapabilityScore > 0.50
+                && entity.ew.probingCapabilityScore > 0.42
+                && snap.localInfoAdvantage < 0.50
+                && entity.emission.exposureScore < 0.60) {
+            return EwRoePolicy.OFFENSIVE;
+        }
+        return EwRoePolicy.BALANCED;
+    }
+
+    static EwDoctrineProfile applyEwRoeGate(EwDoctrineProfile desired, EwRoePolicy roe) {
+        if (desired == null || roe == null) {
+            return EwDoctrineProfile.BALANCED;
+        }
+        return switch (roe) {
+            case DEFENSIVE -> switch (desired) {
+                case AGGRESSIVE_SPECTRUM, DECEPTIVE_NET_ATTACK -> EwDoctrineProfile.STEALTH_EMCON;
+                default -> desired;
+            };
+            case BALANCED, OFFENSIVE -> desired;
+        };
+    }
+
+    private static EwRoePolicy parseEwRoePolicy(String raw, EwRoePolicy fallback) {
+        String normalized = raw.trim().toUpperCase().replace('-', '_');
+        try {
+            return EwRoePolicy.valueOf(normalized);
+        } catch (IllegalArgumentException ex) {
+            return fallback;
+        }
     }
 
     private EccmMode resolveEccmMode(Entity entity, LocalSuperioritySnapshot snap) {

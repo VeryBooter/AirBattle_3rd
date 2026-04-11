@@ -4,13 +4,24 @@
  */
 package airbattle.model;
 
+import static airbattle.Math3D.Vec3;
+import static airbattle.Math3D.add;
 import static airbattle.Math3D.clamp;
+import static airbattle.Math3D.distance;
+import static airbattle.Math3D.magnitude;
+import static airbattle.Math3D.scale;
+import static airbattle.Math3D.sub;
 
 import airbattle.Config;
 import java.util.Random;
 
 final class Weapons {
     private Weapons() {}
+
+    private static final double MISSILE_MIN_SPEED_MPS = 320.0;
+    private static final double MISSILE_LAUNCH_BOOST_MPS = 220.0;
+    private static final double MISSILE_ENDGAME_RADIUS_M = 180.0;
+    private static final double MISSILE_MAX_LEAD_TIME_S = 4.0;
 
     private static Track bestTrack(Entity entity, SimulationState state) {
         Track best = null;
@@ -53,6 +64,15 @@ final class Weapons {
             missile.sideId = shooter.sideId;
             missile.seekerType = shooter.weapon.seekerType;
             missile.launchTimeS = state.simulationTimeS;
+            Entity target = state.entities.get(track.targetEntityId);
+            Vec3 targetPos = target == null ? shooter.transform.positionM : target.transform.positionM;
+            Vec3 launchDir = normalizeOr(
+                    sub(targetPos, shooter.transform.positionM),
+                    normalizeOr(shooter.kinematics.velocityMps, new Vec3(1.0, 0.0, 0.0)));
+            double shooterSpeed = magnitude(shooter.kinematics.velocityMps);
+            double launchSpeed = Math.max(MISSILE_MIN_SPEED_MPS, shooterSpeed + MISSILE_LAUNCH_BOOST_MPS);
+            missile.positionM = shooter.transform.positionM;
+            missile.velocityMps = scale(launchDir, launchSpeed);
             missile.phase = MissilePhase.LAUNCH;
             missile.supportQuality = track.fireControlQuality;
             missile.lockConfidence = track.fireControlQuality;
@@ -102,6 +122,12 @@ final class Weapons {
             } else if (elapsed < config.missile.endgameTimeS()) {
                 missile.phase = MissilePhase.TERMINAL;
             } else {
+                missile.phase = MissilePhase.ENDGAME;
+            }
+
+            updateMissileKinematics(missile, target, config.dt());
+            double rangeToTargetM = distance(missile.positionM, target.transform.positionM);
+            if (rangeToTargetM <= MISSILE_ENDGAME_RADIUS_M && missile.phase != MissilePhase.LAUNCH) {
                 missile.phase = MissilePhase.ENDGAME;
             }
 
@@ -164,5 +190,68 @@ final class Weapons {
                 }
             }
         }
+    }
+
+    private static void updateMissileKinematics(MissileState missile, Entity target, double dt) {
+        double currentSpeed = magnitude(missile.velocityMps);
+        if (currentSpeed < MISSILE_MIN_SPEED_MPS) {
+            currentSpeed = MISSILE_MIN_SPEED_MPS;
+        }
+        double desiredSpeed = switch (missile.phase) {
+            case LAUNCH -> 680.0;
+            case MIDCOURSE -> 930.0;
+            case TERMINAL -> 1050.0;
+            case ENDGAME -> 980.0;
+        };
+        double speedAlpha = clamp(dt * 2.2, 0.02, 1.0);
+        double nextSpeed = currentSpeed + (desiredSpeed - currentSpeed) * speedAlpha;
+
+        Vec3 targetPos = target.transform.positionM;
+        Vec3 targetVel = target.kinematics.velocityMps;
+        double rangeM = Math.max(1.0, distance(missile.positionM, targetPos));
+        double leadTimeS = clamp(rangeM / Math.max(MISSILE_MIN_SPEED_MPS, nextSpeed), 0.0, MISSILE_MAX_LEAD_TIME_S);
+        Vec3 aimPoint = add(targetPos, scale(targetVel, leadTimeS));
+
+        Vec3 desiredDir = normalizeOr(
+                sub(aimPoint, missile.positionM),
+                normalizeOr(targetVel, new Vec3(1.0, 0.0, 0.0)));
+        Vec3 currentDir = normalizeOr(missile.velocityMps, desiredDir);
+
+        double guidanceGain = guidanceGainForPhase(missile.phase);
+        if (missile.supportLost && missile.phase == MissilePhase.MIDCOURSE) {
+            guidanceGain *= 0.55;
+        }
+        Vec3 blendedDir = normalizeOr(
+                add(scale(currentDir, 1.0 - guidanceGain), scale(desiredDir, guidanceGain)),
+                desiredDir);
+        Vec3 nextVel = scale(blendedDir, nextSpeed);
+        Vec3 nextPos = add(missile.positionM, scale(nextVel, dt));
+        if (nextPos.z() < 0.0) {
+            nextPos = new Vec3(nextPos.x(), nextPos.y(), 0.0);
+            nextVel = new Vec3(nextVel.x(), nextVel.y(), Math.max(0.0, nextVel.z()));
+        }
+        missile.velocityMps = nextVel;
+        missile.positionM = nextPos;
+    }
+
+    private static double guidanceGainForPhase(MissilePhase phase) {
+        return switch (phase) {
+            case LAUNCH -> 0.18;
+            case MIDCOURSE -> 0.30;
+            case TERMINAL -> 0.56;
+            case ENDGAME -> 0.82;
+        };
+    }
+
+    private static Vec3 normalizeOr(Vec3 vector, Vec3 fallback) {
+        double m = magnitude(vector);
+        if (m < 1e-6) {
+            double fallbackM = magnitude(fallback);
+            if (fallbackM < 1e-6) {
+                return new Vec3(1.0, 0.0, 0.0);
+            }
+            return scale(fallback, 1.0 / fallbackM);
+        }
+        return scale(vector, 1.0 / m);
     }
 }

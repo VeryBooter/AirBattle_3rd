@@ -213,6 +213,8 @@ final class PlayableLoop {
                 return handleCommitAbort(parts, false);
             case "ewprofile":
                 return handleEwProfile(parts);
+            case "ewroe":
+                return handleEwRoe(parts);
             case "eccm":
                 return handleEccm(parts);
             case "ewrole":
@@ -613,6 +615,30 @@ final class PlayableLoop {
         return false;
     }
 
+    private boolean handleEwRoe(String[] parts) {
+        if (parts.length < 3) {
+            System.out.println("Usage: ewroe <all|entity_id> <auto|defensive|balanced|offensive>");
+            return false;
+        }
+        String roe = parts[2].trim().toUpperCase(Locale.ROOT).replace('-', '_');
+        if (!"AUTO".equals(roe)
+                && !"DEFENSIVE".equals(roe)
+                && !"BALANCED".equals(roe)
+                && !"OFFENSIVE".equals(roe)) {
+            System.out.println("invalid ewroe value.");
+            return false;
+        }
+        List<Entity> selected = selectControlledEntities(parts[1]);
+        if (selected.isEmpty()) {
+            return false;
+        }
+        for (Entity entity : selected) {
+            entity.doctrine.ewRoeManual = roe.toLowerCase(Locale.ROOT);
+        }
+        System.out.printf("Applied ewroe=%s to %d entity(s).%n", roe.toLowerCase(Locale.ROOT), selected.size());
+        return false;
+    }
+
     private boolean handleEccm(String[] parts) {
         if (parts.length < 3) {
             System.out.println("Usage: eccm <all|entity_id> <auto|off|agile_filter|burn_through|network_harden>");
@@ -951,6 +977,10 @@ final class PlayableLoop {
             if (profile.length() > 3) {
                 profile = profile.substring(0, 3);
             }
+            String roe = entity.doctrine == null ? "NA" : entity.doctrine.ewRoeCurrent;
+            if (roe.length() > 3) {
+                roe = roe.substring(0, 3);
+            }
             String eccm = entity.ew == null ? "NA" : entity.ew.eccmCurrent.name();
             if (eccm.length() > 3) {
                 eccm = eccm.substring(0, 3);
@@ -959,7 +989,7 @@ final class PlayableLoop {
             if (role.length() > 3) {
                 role = role.substring(0, 3);
             }
-            stage = stage + "/" + profile + "/" + eccm + "/" + role;
+            stage = stage + "/" + profile + "/" + roe + "/" + eccm + "/" + role;
             int missiles = entity.weapon == null ? 0 : entity.weapon.missilesAvailable;
             System.out.printf(
                     "%-14s %-8s %-18s %-10s %-6s %-6s %-11s %-8s %-8d %-6s %-6.0f %-6.0f %-6.0f %-7.2f %-7.2f %-7.1f %-8.1f %-8.1f %-6.2f %-7.1f %-6.2f %-6.2f %-6.2f %-7.2f %-6.2f %-6.2f %-6.1f %-6.1f %-6.2f %-6.2f %-6.2f%n",
@@ -1207,6 +1237,7 @@ final class PlayableLoop {
         System.out.println("- commit <all|entity_id> <0.0-1.0>");
         System.out.println("- abort <all|entity_id> <0.0-1.0>");
         System.out.println("- ewprofile <all|entity_id> <auto|balanced|aggressive_spectrum|stealth_emcon|deceptive_net_attack|hardened_recovery>");
+        System.out.println("- ewroe <all|entity_id> <auto|defensive|balanced|offensive>");
         System.out.println("- eccm <all|entity_id> <auto|off|agile_filter|burn_through|network_harden>");
         System.out.println("- ewrole <all|entity_id> <auto|support|esm_scout|jammer_escort|deception_node|net_attack|shooter>");
         System.out.println("- quit");

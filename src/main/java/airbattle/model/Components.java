@@ -145,5 +145,7 @@ final class DoctrineComponent {
     public double abortThreshold = 0.35;
     public String ewProfileManual = "auto";
     public String ewProfileCurrent = "BALANCED";
+    public String ewRoeManual = "auto";
+    public String ewRoeCurrent = "BALANCED";
     public double ewProfileLastSwitchTimeS = -1e9;
 }

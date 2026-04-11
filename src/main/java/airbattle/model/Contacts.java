@@ -61,6 +61,8 @@ final class MissileState {
     public String sideId;
     public SeekerType seekerType;
     public double launchTimeS;
+    public Vec3 positionM = new Vec3(0.0, 0.0, 0.0);
+    public Vec3 velocityMps = new Vec3(0.0, 0.0, 0.0);
     public MissilePhase phase = MissilePhase.LAUNCH;
     public double supportQuality = 0.0;
     public double lockConfidence = 0.0;

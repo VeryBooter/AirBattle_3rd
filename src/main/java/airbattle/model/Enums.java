@@ -34,6 +34,12 @@ enum EwDoctrineProfile {
     HARDENED_RECOVERY
 }
 
+enum EwRoePolicy {
+    DEFENSIVE,
+    BALANCED,
+    OFFENSIVE
+}
+
 enum EccmMode {
     OFF,
     AGILE_FILTER,

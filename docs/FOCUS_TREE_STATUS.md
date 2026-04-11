@@ -28,6 +28,7 @@ Missing:
 - B2 tactical rendering/HUD: `[DONE]`
   - text tactical HUD + ASCII map: `[DONE]`
   - 3D tactical software viewer (external camera + HUD controls): `[DONE]`
+  - mouse-first camera/entity interaction + compact decluttered HUD baseline: `[DONE]`
   - uncertainty/provenance track overlays (sigma + source badges): `[DONE]`
   - debug overlay layer controls (including independent track-debug toggle): `[DONE]`
   - cockpit-style MFD/HMD software overlays: `[DONE]`
@@ -72,6 +73,7 @@ Capabilities:
 - cooperative EW role baseline (auto/manual role assignment + sync score + role events): `[DONE]`
 - cooperative support effect hooks (jamming/intrusion boost from package coordination): `[DONE]`
 - human-readable EW diagnostic/advisor view (`ewdiag` command + recommendations): `[DONE]`
+- human-supervised EW ROE policy gate baseline (`ewroe` command: defensive/balanced/offensive): `[DONE - baseline]`
 - advanced multi-stage cyber kill-chain modeling: `[PENDING NEXT ITERATION]`
 - human-supervised EW ROE/counter-countermeasure doctrine library: `[PENDING NEXT ITERATION]`
 
@@ -133,6 +135,8 @@ Completed:
 - added architecture boundary guard (`scripts/check_architecture_boundaries.sh`)
 - moved simulation internals into `airbattle.model` package
 - added `SimulationRunner` façade to keep `Main` decoupled from internal state classes
+- extracted live-session control mutators into `LiveControlService` to shrink façade responsibilities
+- extracted scenario catalog metadata/listing queries into `ScenarioCatalogService`
 - added CI workflow (`.github/workflows/ci.yml`) running `check` and scenario smoke test on Linux/macOS
 - preserved existing runtime behavior and scenario regression coverage
 
@@ -157,6 +161,8 @@ Low-priority residual debt / 低优先级残余债务:
 | `src/main/java/airbattle/campaign/ThreatLibrary.java` | `[DONE]` | data-driven campaign threat routing + doctrine adaptation heuristics |
 | `src/main/java/airbattle/AssetManager.java` | `[DONE]` | data-driven asset catalog loader with fallback |
 | `src/main/java/airbattle/Battle3DViewer.java` | `[DONE]` | software 3D tactical viewer + cockpit-style MFD/HMD overlays for playable tactical layer |
+| `src/main/java/airbattle/viewer/ViewerFrame.java` | `[DONE]` | extracted viewer window/controller (input + session loop orchestration) |
+| `src/main/java/airbattle/viewer/RenderPanel.java` | `[DONE]` | extracted software 3D render surface + HUD/MFD/HMD drawing pipeline |
 | `src/main/java/airbattle/model/SimulationEngine.java` | `[DONE]` | main update pipeline |
 | `src/main/java/airbattle/model/Sensors.java` | `[DONE]` | radar/passive sensing + exposure |
 | `src/main/java/airbattle/model/Tracking.java` | `[DONE]` | track fusion and lifecycle |
@@ -164,7 +170,14 @@ Low-priority residual debt / 低优先级残余债务:
 | `src/main/java/airbattle/model/EwOps.java` | `[DONE]` | deception false targets, track confusion, intrusion/probing trust contest |
 | `src/main/java/airbattle/model/Weapons.java` | `[DONE]` | launch gate + support-chain behavior |
 | `src/main/java/airbattle/model/Scenarios.java` | `[DONE]` | scenario catalog + builders (CN/EN briefing metadata + runtime presets) |
+| `src/main/java/airbattle/model/ScenarioCatalogService.java` | `[DONE]` | scenario catalog listing/info/default-duration query helper |
 | `src/main/java/airbattle/model/SimulationRunner.java` | `[DONE]` | public façade between CLI and model internals |
+| `src/main/java/airbattle/model/LiveControlService.java` | `[DONE]` | live control mutators/query helpers (flight/radar/jammer/entity selection) |
+| `src/main/java/airbattle/model/LiveSessionService.java` | `[DONE]` | live-session orchestration helpers (ticks/snapshot cursor/initial side counts) |
+| `src/main/java/airbattle/model/SnapshotAssembler.java` | `[DONE]` | stable live snapshot assembly façade |
+| `src/main/java/airbattle/model/LiveSnapshotAssembler.java` | `[DONE]` | live snapshot assembler for core/derived/debug payload construction |
+| `src/main/java/airbattle/model/RunReportService.java` | `[DONE]` | stable run-report assembly façade |
+| `src/main/java/airbattle/model/RunReportAssembler.java` | `[DONE]` | batch report assembler (side/event/mission metric rollups) |
 | `src/main/java/airbattle/model/PlayableLoop.java` | `[DONE]` | interactive playable command loop + mission win/lose |
 | `src/main/java/airbattle/model/TacticalView.java` | `[DONE]` | ASCII tactical rendering (play-mode map/HUD) |
 | `src/main/java/airbattle/model/MissionScoring.java` | `[DONE]` | scenario-specific weighted objectives and mission score model |
@@ -174,6 +187,7 @@ Low-priority residual debt / 低优先级残余债务:
 | `src/main/java/airbattle/model/Contacts.java` | `[DONE]` | measurement/track/missile/event models |
 | `src/main/java/airbattle/model/WorldState.java` | `[DONE]` | entity/world/sim state containers |
 | `src/main/java/airbattle/model/EventLogs.java` | `[DONE]` | typed event log helper |
+| `src/main/java/airbattle/model/EventLogFormatter.java` | `[DONE]` | shared event-log text formatting for batch/live views |
 | `src/main/java/airbattle/model/EventTimelineView.java` | `[DONE]` | filtered event timeline diagnostics for terminal mode |
 | `src/main/java/airbattle/model/EwDiagnosticsView.java` | `[DONE]` | human-readable EW diagnostic/advisor summary rendering |
 | `src/test/java/airbattle/model/RegressionScenarioChecks.java` | `[DONE]` | shared regression assertions |

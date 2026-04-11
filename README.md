@@ -352,6 +352,7 @@ Run architecture boundary guard directly:
 - `commit <all|entity_id> <0.0-1.0>`
 - `abort <all|entity_id> <0.0-1.0>`
 - `ewprofile <all|entity_id> <auto|balanced|aggressive_spectrum|stealth_emcon|deceptive_net_attack|hardened_recovery>`
+- `ewroe <all|entity_id> <auto|defensive|balanced|offensive>`
 - `eccm <all|entity_id> <auto|off|agile_filter|burn_through|network_harden>`
 - `ewrole <all|entity_id> <auto|support|esm_scout|jammer_escort|deception_node|net_attack|shooter>`
 - `quit`
@@ -369,32 +370,36 @@ Play mode now uses scenario-specific weighted objectives and mission scoring (no
 
 ## 3D Viewer Controls
 
+- `Mouse Left`: select friendly entity
+- `Mouse Right Drag`: orbit camera yaw/pitch
+- `Mouse Wheel`: zoom camera distance
 - `SPACE`: pause/resume
 - `[` / `]`: sim speed down/up
 - `M`: cycle camera mode (`ORBIT` / `TOPDOWN` / `CHASE`)
 - `V`: cycle side filter (`ALL` / `FRIENDLY` / `HOSTILE`)
 - `P`: toggle focus mode (selected / friendly center)
 - `X`: reset camera orientation/distance
-- `LEFT/RIGHT`: camera yaw
-- `UP/DOWN`: camera pitch
-- `PAGE_UP/PAGE_DOWN`: zoom
+- `LEFT/RIGHT/UP/DOWN` + `PAGE_UP/PAGE_DOWN`: keyboard camera backup controls
 - `TAB`: cycle selected friendly entity
 - `W/S`: throttle up/down
 - `A/D`: turn rate left/right
 - `C`: reset turn rate
-- `U/N`: climb rate up/down
+- `Shift+W/S` (or `U/N` legacy): climb rate up/down
 - `B`: reset climb rate
 - `1/2/3/4`: one-click flight presets (`cruise`/`intercept`/`energy`/`defensive`)
 - `F`: toggle flight model
 - `R`: toggle radar emission
-- `J`: toggle jammer emission
-- `T/G/K/I/E`: toggle terrain/grid/tracks/missiles/events layers
+- `E` (or `J` legacy): toggle jammer emission
+- `T/G/K/I`: toggle terrain/grid/tracks/missiles layers
+- `F3`: toggle event panel
 - `Y`: toggle track-debug overlays (uncertainty/provenance badges)
 - `L/O/H/Z`: toggle trails/range-rings/HMD/MFD overlays
+- `F1/F2/F4`: toggle help/telemetry/legend
 - `Q` / `ESC`: close viewer
 
 Notes:
 - This is a tactical 3D combat picture viewer (external camera + live control), not a full cockpit renderer.
+- UI defaults now favor low-clutter readability: compact top status, bottom quick hint strip, optional detailed overlays.
 - Terrain contours, track staleness halos, missile-flight cues, trails, range rings, and side-filtered overlays are rendered for tactical readability.
 - Cockpit-style overlays are available as software layers: HMD threat cue + dual MFD tactical panels.
 - Track overlays now include uncertainty radius (`sigma`) and provenance badges (`RDR`/`PRF`/`RMT`) to make picture confidence visible.
